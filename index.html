@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>才能の「能力の輪」診断（ベータ版）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px;
+      line-height: 1.7;
+      background: #f7f7fb;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-bottom: 0.5rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 12px 0;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+    }
+    .question {
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #eee;
+    }
+    .question:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .question-title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+    label.option {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid #ddd;
+      cursor: pointer;
+      background: #fafafa;
+    }
+    input[type="radio"] {
+      cursor: pointer;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #4b7bec;
+      color: white;
+      margin-top: 8px;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .small {
+      font-size: 0.85rem;
+      color: #666;
+    }
+    .result-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .axis-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0;
+      font-size: 0.95rem;
+    }
+    .axis-label {
+      min-width: 120px;
+    }
+    .axis-bar-wrap {
+      flex: 1;
+      background: #f0f0f5;
+      border-radius: 999px;
+      overflow: hidden;
+      height: 10px;
+    }
+    .axis-bar {
+      height: 100%;
+      width: 0%;
+      background: #4b7bec;
+      transition: width 0.4s;
+    }
+    .axis-percent {
+      min-width: 40px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+      margin-left: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>才能の「能力の輪」診断（ベータ版）</h1>
+    <p class="small">
+      20個の質問に直感で答えると、あなたの中にある6つの才能（ビジョン・分析・共感・実行・表現・感性）のバランスが見えてきます。<br>
+      1〜5の中で「いちばん近い」と感じるものを選んでください。
+    </p>
+  </div>
+
+  <form id="quizForm" class="card">
+    <div id="questionsContainer"></div>
+    <button type="submit">結果を見る</button>
+    <p class="small">※すべての質問に回答してからボタンを押してください。</p>
+  </form>
+
+  <div id="resultCard" class="card" style="display:none;">
+    <div id="resultContent"></div>
+  </div>
+
+  <script>
+    // ---- 軸の定義 ----
+    const axes = {
+      vision:    { id: "vision",    label: "ビジョン・着想",   maxScore: 20 },
+      analysis:  { id: "analysis",  label: "分析・構造化",     maxScore: 15 },
+      empathy:   { id: "empathy",   label: "共感・関係性",     maxScore: 15 },
+      execution: { id: "execution", label: "実行・推進",       maxScore: 15 },
+      expression:{ id: "expression",label: "表現・発信",       maxScore: 15 },
+      sensitivity:{id: "sensitivity",label:"感性・エネルギー", maxScore: 20 }
+    };
+
+    // ---- 質問の定義 ----
+    const questions = [
+      { id: 1,  text: "新しいアイデアや妄想をノートやメモに書きためてしまう。", axis: "vision" },
+      { id: 2,  text: "話を聞きながら「これはこういう仕組みだな」と頭の中で整理している。", axis: "analysis" },
+      { id: 3,  text: "人のちょっとした表情や声のトーンの変化にすぐ気づく。", axis: "empathy" },
+      { id: 4,  text: "「やりたい」と思ったことは、とりあえず動きながら考えるタイプだ。", axis: "execution" },
+      { id: 5,  text: "自分の世界観や価値観を、言葉や発信で表現するのが好きだ。", axis: "expression" },
+      { id: 6,  text: "初めての場所でも、その場の「空気感」や「エネルギー」の違いをよく感じる。", axis: "sensitivity" },
+      { id: 7,  text: "未来のビジョンや、こうなったら素敵だなという理想像をよく具体的にイメージしている。", axis: "vision" },
+      { id: 8,  text: "物事を感覚だけでなく、「なぜそうなるのか」を言語化して説明したくなる。", axis: "analysis" },
+      { id: 9,  text: "相手の話を聞いていると、自然と「この人は本当はこうしたいのかな」と奥の気持ちを想像してしまう。", axis: "empathy" },
+      { id: 10, text: "計画が完璧に固まっていなくても、少しずつ動き始めるほうが気がラクだ。", axis: "execution" },
+      { id: 11, text: "SNSやブログ、動画など、何かしらの形で自分の考えを外に出していきたいと思う。", axis: "expression" },
+      { id: 12, text: "「なんとなく今日はこの場所はしっくりこないな」など、理由は説明しにくいけれど感覚で分かることが多い。", axis: "sensitivity" },
+      { id: 13, text: "「点と点がつながった！」というひらめきの瞬間がよくある。", axis: "vision" },
+      { id: 14, text: "人の話や情報を聞くと、頭の中でカテゴリ分けやマップを作って理解している。", axis: "analysis" },
+      { id: 15, text: "人と関わるとき、「この人が安心して話せるかどうか」を無意識に気にしている。", axis: "empathy" },
+      { id: 16, text: "やると決めたことは、多少大変でも最後までやり切るほうだ。", axis: "execution" },
+      { id: 17, text: "言葉の選び方や表現のニュアンスにこだわりがある。", axis: "expression" },
+      { id: 18, text: "グループや場の雰囲気を「整える役」や「調整役」になることが多い。", axis: "sensitivity" },
+      { id: 19, text: "自分のやりたいことや人生の方向性について、定期的にアップデートして考えている。", axis: "vision" },
+      { id: 20, text: "「このテーマは自分のフィールドっぽい」「ここは自分の土俵じゃない」と感覚的に分かる。", axis: "sensitivity" }
+    ];
+
+    // ---- 質問の描画 ----
+    const container = document.getElementById("questionsContainer");
+
+    questions.forEach((q, index) => {
+      const wrap = document.createElement("div");
+      wrap.className = "question";
+
+      const title = document.createElement("div");
+      title.className = "question-title";
+      title.textContent = `${index + 1}. ${q.text}`;
+      wrap.appendChild(title);
+
+      const options = document.createElement("div");
+      options.className = "options";
+
+      const labels = [
+        "まったく当てはまらない",
+        "あまり当てはまらない",
+        "どちらとも言えない",
+        "かなり当てはまる",
+        "とても当てはまる"
+      ];
+
+      for (let value = 1; value <= 5; value++) {
+        const label = document.createElement("label");
+        label.className = "option";
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = `q${q.id}`;
+        input.value = value;
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(`${value}: ${labels[value - 1]}`));
+        options.appendChild(label);
+      }
+
+      wrap.appendChild(options);
+      container.appendChild(wrap);
+    });
+
+    // ---- フォーム送信処理 ----
+    const form = document.getElementById("quizForm");
+    const resultCard = document.getElementById("resultCard");
+    const resultContent = document.getElementById("resultContent");
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      // 回答の取得
+      const answers = {};
+      let allAnswered = true;
+
+      questions.forEach(q => {
+        const selected = form.querySelector(`input[name="q${q.id}"]:checked`);
+        if (!selected) {
+          allAnswered = false;
+        } else {
+          answers[q.id] = Number(selected.value);
+        }
+      });
+
+      if (!allAnswered) {
+        alert("まだ答えていない質問があります。すべての質問に回答してください。");
+        return;
+      }
+
+      // 軸ごとのスコア集計
+      const axisScores = {};
+      Object.keys(axes).forEach(axisId => {
+        axisScores[axisId] = 0;
+      });
+
+      questions.forEach(q => {
+        const axisId = q.axis;
+        axisScores[axisId] += answers[q.id];
+      });
+
+      // パーセンテージに変換＆並べ替え
+      const resultList = Object.keys(axes).map(axisId => {
+        const axis = axes[axisId];
+        const rawScore = axisScores[axisId];
+        const percent = Math.round(rawScore / axis.maxScore * 100);
+        return {
+          id: axisId,
+          label: axis.label,
+          rawScore,
+          percent
+        };
+      }).sort((a, b) => b.percent - a.percent);
+
+      // 上位3つ
+      const top3 = resultList.slice(0, 3);
+
+      // 結果HTML生成
+      let html = "";
+
+      html += `<div class="result-title">あなたの「能力の輪」のバランス</div>`;
+      html += `<p class="small">数字が高いほど、その軸が今のあなたの得意領域（能力の輪の中心）になっている可能性が高いです。</p>`;
+
+      resultList.forEach((axis, index) => {
+        html += `
+          <div class="axis-row">
+            <div class="axis-label">
+              ${index + 1}. ${axis.label}
+              ${index < 3 ? `<span class="badge">メイン領域</span>` : ""}
+            </div>
+            <div class="axis-bar-wrap">
+              <div class="axis-bar" style="width:${axis.percent}%;"></div>
+            </div>
+            <div class="axis-percent">${axis.percent}%</div>
+          </div>
+        `;
+      });
+
+      // 簡単なコメント（軸ごと）
+      const commentByAxis = {
+        vision:    "ビジョン・着想が強いあなたは、未来のイメージやコンセプトを描く力が高めです。まだ形になっていないものを先に感じ取るタイプ。",
+        analysis:  "分析・構造化が強いあなたは、物事のパターンを見つけて整理し、言語化・仕組み化するのが得意です。",
+        empathy:   "共感・関係性が強いあなたは、人の気持ちや空気を細やかに感じ取り、安心できる関係性をつくる力があります。",
+        execution: "実行・推進が強いあなたは、行動して前に進める力が高く、動きながら現実を変えていけるタイプです。",
+        expression:"表現・発信が強いあなたは、言葉や世界観で人に影響を与える力があります。自分の物語やメッセージを外に出すほど輝きます。",
+        sensitivity:"感性・エネルギーが強いあなたは、場の雰囲気やエネルギーに敏感で、空間づくりや“場を整えること”に才能があります。"
+      };
+
+      html += `<hr style="margin:14px 0;">`;
+      html += `<div class="result-title">今のあなたのメインの能力の輪</div>`;
+      html += `<p class="small">上位3つが、今のあなたの「能力の輪」の中心になりやすい領域です。</p>`;
+
+      top3.forEach(axis => {
+        html += `
+          <p><strong>${axis.label}</strong><br>
+          <span class="small">${commentByAxis[axis.id] || ""}</span></p>
+        `;
+      });
+
+      html += `<p class="small">※この診断はベータ版です。結果は「こうかもしれない」という仮説として、自己理解や振り返りのきっかけにしてみてください。</p>`;
+
+      resultContent.innerHTML = html;
+      resultCard.style.display = "block";
+
+      // 結果セクションまでスクロール
+      resultCard.scrollIntoView({ behavior: "smooth" });
+    });
+  </script>
+
+</body>
+</html>
